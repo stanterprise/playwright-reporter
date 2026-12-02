@@ -24,6 +24,7 @@ describe("defineOptions", () => {
     expect(result.grpcTimeout).toBe(1000);
     expect(result.grpcMaxMessageSize).toBe(104857600);
     expect(result.maxAttachmentSize).toBe(10485760);
+    expect(result.maxTotalAttachmentSize).toBe(31457280);
     expect(result.verbose).toBe(false);
     expect(result.grpcMaxRetries).toBe(3);
     expect(result.grpcRetryDelay).toBe(100);
@@ -49,6 +50,7 @@ describe("defineOptions", () => {
       grpcTimeout: 2000,
       grpcMaxMessageSize: 200_000_000,
       maxAttachmentSize: 20_000_000,
+      maxTotalAttachmentSize: 30_000_000,
       verbose: true,
       grpcMaxRetries: 10,
       grpcRetryDelay: 500,
@@ -62,10 +64,39 @@ describe("defineOptions", () => {
     expect(result.grpcTimeout).toBe(2000);
     expect(result.grpcMaxMessageSize).toBe(200_000_000);
     expect(result.maxAttachmentSize).toBe(20_000_000);
+    expect(result.maxTotalAttachmentSize).toBe(30_000_000);
     expect(result.verbose).toBe(true);
     expect(result.grpcMaxRetries).toBe(10);
     expect(result.grpcRetryDelay).toBe(500);
     expect(result.tls).toBe(false);
+  });
+
+  it.each([-1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    "should reject invalid maxAttachmentSize value %s",
+    (value) => {
+      expect(() => defineOptions({ maxAttachmentSize: value })).toThrow(
+        "maxAttachmentSize must be a finite non-negative number",
+      );
+    },
+  );
+
+  it.each([-1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    "should reject invalid maxTotalAttachmentSize value %s",
+    (value) => {
+      expect(() => defineOptions({ maxTotalAttachmentSize: value })).toThrow(
+        "maxTotalAttachmentSize must be a finite non-negative number",
+      );
+    },
+  );
+
+  it("should allow zero attachment size limits", () => {
+    const result = defineOptions({
+      maxAttachmentSize: 0,
+      maxTotalAttachmentSize: 0,
+    });
+
+    expect(result.maxAttachmentSize).toBe(0);
+    expect(result.maxTotalAttachmentSize).toBe(0);
   });
 
   it("should use environment variables when options not provided", () => {

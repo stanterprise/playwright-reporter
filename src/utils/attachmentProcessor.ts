@@ -3,22 +3,23 @@
  */
 import type { TestResult, TestStep } from "@playwright/test/reporter";
 import { common } from "@stanterprise/protobuf";
+import { readFileSync, statSync } from "node:fs";
 
 const Attachment = common.v1.common.Attachment;
 
-/**
- * Constant for converting bytes to megabytes
- */
-const BYTES_PER_MB = 1048576;
+const BYTES_PER_MB = 1_048_576;
+const DEFAULT_MAX_ATTACHMENT_SIZE = 10 * BYTES_PER_MB;
+const DEFAULT_MAX_TOTAL_ATTACHMENT_SIZE = 15 * BYTES_PER_MB;
 
 /**
  * Process Playwright test attachments into protobuf Attachment objects
- * @param result Test result or test step containing attachments
- * @param maxAttachmentSize Maximum size for attachment content (default 1MB, reduced from 10MB)
+ * File-backed attachments are read locally and sent as content; local paths
+ * are not useful to the Observer server.
  */
 export function processAttachments(
   result: TestResult | TestStep,
-  maxAttachmentSize: number = 1048576, // 1MB default (reduced from 10MB to prevent large payloads)
+  maxAttachmentSize: number = DEFAULT_MAX_ATTACHMENT_SIZE,
+  maxTotalAttachmentSize: number = DEFAULT_MAX_TOTAL_ATTACHMENT_SIZE,
 ): InstanceType<typeof Attachment>[] {
   const attachments: InstanceType<typeof Attachment>[] = [];
 
@@ -27,7 +28,6 @@ export function processAttachments(
   }
 
   let totalAttachmentSize = 0;
-  const MAX_TOTAL_ATTACHMENT_SIZE = 2097152; // 2MB total limit across all attachments
 
   for (const attachment of result.attachments) {
     const att = new Attachment({
@@ -35,47 +35,55 @@ export function processAttachments(
       mime_type: attachment.contentType,
     });
 
-    // Always prefer path if available to avoid large payloads
+    let content = attachment.body;
     if (attachment.path) {
-      att.uri = attachment.path;
-      attachments.push(att);
-      continue;
+      try {
+        const fileSize = statSync(attachment.path).size;
+        if (fileSize > maxAttachmentSize) {
+          warnAttachmentTooLarge(attachment.name, fileSize, maxAttachmentSize);
+          attachments.push(att);
+          continue;
+        }
+        if (totalAttachmentSize + fileSize > maxTotalAttachmentSize) {
+          warnAttachmentExceedsTotal(
+            attachment.name,
+            fileSize,
+            maxTotalAttachmentSize,
+          );
+          attachments.push(att);
+          continue;
+        }
+        content = readFileSync(attachment.path);
+      } catch (error) {
+        console.error(
+          `Failed to read attachment "${attachment.name}" from its file path`,
+          error,
+        );
+        attachments.push(att);
+        continue;
+      }
     }
 
-    if (attachment.body) {
-      const bodySize = attachment.body.length;
+    if (content) {
+      const bodySize = content.length;
 
-      // Check individual attachment size
       if (bodySize > maxAttachmentSize) {
-        console.warn(
-          `Attachment "${attachment.name}" (${(bodySize / BYTES_PER_MB).toFixed(
-            2,
-          )}MB) exceeds max size ` +
-            `(${(maxAttachmentSize / BYTES_PER_MB).toFixed(
-              2,
-            )}MB) and has no path. Skipping content.`,
-        );
-        // Still add the attachment metadata without content
+        warnAttachmentTooLarge(attachment.name, bodySize, maxAttachmentSize);
         attachments.push(att);
         continue;
       }
 
-      // Check total accumulated size
-      if (totalAttachmentSize + bodySize > MAX_TOTAL_ATTACHMENT_SIZE) {
-        console.warn(
-          `Attachment "${attachment.name}" (${(bodySize / BYTES_PER_MB).toFixed(
-            2,
-          )}MB) would exceed total attachment size limit ` +
-            `(${(MAX_TOTAL_ATTACHMENT_SIZE / BYTES_PER_MB).toFixed(
-              2,
-            )}MB). Skipping content.`,
+      if (totalAttachmentSize + bodySize > maxTotalAttachmentSize) {
+        warnAttachmentExceedsTotal(
+          attachment.name,
+          bodySize,
+          maxTotalAttachmentSize,
         );
         attachments.push(att);
         continue;
       }
 
-      // Include content if within limits
-      att.content = attachment.body;
+      att.content = content;
       totalAttachmentSize += bodySize;
     }
 
@@ -83,6 +91,30 @@ export function processAttachments(
   }
 
   return attachments;
+}
+
+function warnAttachmentTooLarge(
+  name: string,
+  size: number,
+  maxSize: number,
+): void {
+  console.warn(
+    `Attachment "${name}" (${(size / BYTES_PER_MB).toFixed(2)}MB) exceeds max size ` +
+      `(${(maxSize / BYTES_PER_MB).toFixed(2)}MB). Skipping content.`,
+  );
+}
+
+function warnAttachmentExceedsTotal(
+  name: string,
+  size: number,
+  maxTotalSize: number,
+): void {
+  console.warn(
+    `Attachment "${name}" (${(size / BYTES_PER_MB).toFixed(
+      2,
+    )}MB) would exceed total attachment size limit ` +
+      `(${(maxTotalSize / BYTES_PER_MB).toFixed(2)}MB). Skipping content.`,
+  );
 }
 
 /**

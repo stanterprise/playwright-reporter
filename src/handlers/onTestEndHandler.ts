@@ -36,7 +36,8 @@ export function handleOnTestEndEvent(
   // Process attachments (screenshots, videos, etc.)
   const attachments = processAttachments(
     result,
-    options.maxAttachmentSize || 10485760,
+    options.maxAttachmentSize,
+    options.maxTotalAttachmentSize,
   );
 
   // Extract error information if the test failed

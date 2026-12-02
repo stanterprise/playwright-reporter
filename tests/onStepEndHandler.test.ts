@@ -904,6 +904,48 @@ describe("handleOnStepEndEvent", () => {
       }).not.toThrow();
     });
 
+    it("should report step attachments within the configured total size limit", () => {
+      const attachmentContent = Buffer.alloc(600 * 1024, "a");
+      const step: TestStep = {
+        title: "Step with total size limit",
+        category: "test.step",
+        startTime: new Date("2023-01-01T00:00:00Z"),
+        duration: 1000,
+        annotations: [],
+        steps: [],
+        titlePath: () => ["Step with total size limit"],
+        attachments: [
+          {
+            name: "first",
+            contentType: "application/octet-stream",
+            body: attachmentContent,
+          },
+          {
+            name: "second",
+            contentType: "application/octet-stream",
+            body: attachmentContent,
+          },
+        ],
+      } as unknown as TestStep;
+
+      handleOnStepEndEvent(mockTest, mockResult, step, "run-123", mockClient, {
+        ...mockOptions,
+        maxAttachmentSize: 1024 * 1024,
+        maxTotalAttachmentSize: 1024 * 1024,
+      });
+
+      const request = jest.mocked(reportUnary).mock.calls[0]?.[3] as {
+        step?: {
+          attachments?: Array<{ name: string; content: Uint8Array }>;
+        };
+      };
+      expect(request.step?.attachments).toHaveLength(2);
+      expect(request.step?.attachments?.[0].name).toBe("first");
+      expect(request.step?.attachments?.[0].content).toEqual(attachmentContent);
+      expect(request.step?.attachments?.[1].name).toBe("second");
+      expect(request.step?.attachments?.[1].content).toEqual(new Uint8Array());
+    });
+
     it("should handle step with attachment but undefined body and path", () => {
       const step: TestStep = {
         title: "Step with incomplete attachment",

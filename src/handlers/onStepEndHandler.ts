@@ -30,8 +30,9 @@ export function handleOnStepEndEvent(
   const stepStatus = mapStepStatus(!!step.error);
 
   const attachments = processAttachments(
-    result,
-    options.maxAttachmentSize || 10485760,
+    step,
+    options.maxAttachmentSize,
+    options.maxTotalAttachmentSize,
   );
 
   // Build metadata from step annotations
