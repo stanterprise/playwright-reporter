@@ -15,9 +15,15 @@ export default function defineOptions(
     (process.env.STANTERPRISE_GRPC_ENABLED || "true").toLowerCase() !== "false";
   result.grpcTimeout = providedOptions.grpcTimeout ?? 1000;
   result.grpcMaxMessageSize = providedOptions.grpcMaxMessageSize ?? 104_857_600;
-  result.maxAttachmentSize = providedOptions.maxAttachmentSize ?? 10_485_760;
+  result.maxAttachmentSize = validateAttachmentSizeLimit(
+    "maxAttachmentSize",
+    providedOptions.maxAttachmentSize ?? 10_485_760,
+  );
   result.maxTotalAttachmentSize =
-    providedOptions.maxTotalAttachmentSize ?? 15_728_640;
+    validateAttachmentSizeLimit(
+      "maxTotalAttachmentSize",
+      providedOptions.maxTotalAttachmentSize ?? 31_457_280,
+    );
   result.verbose = providedOptions.verbose ?? false;
   result.grpcMaxRetries = providedOptions.grpcMaxRetries ?? 3;
   result.grpcRetryDelay = providedOptions.grpcRetryDelay ?? 100;
@@ -34,6 +40,13 @@ export default function defineOptions(
     (process.env.STANTERPRISE_GRPC_TLS || "true").toLowerCase() === "true";
 
   return result;
+}
+
+function validateAttachmentSizeLimit(name: string, value: number): number {
+  if (!Number.isFinite(value) || value < 0) {
+    throw new RangeError(`${name} must be a finite non-negative number`);
+  }
+  return value;
 }
 
 function identifyAddress(providedOptions: StanterpriseReporterOptions): string {

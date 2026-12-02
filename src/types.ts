@@ -55,7 +55,7 @@ export interface StanterpriseReporterOptions {
   /**
    * Maximum combined attachment content size per reported event, in bytes.
    * Attachments that exceed this limit will include metadata but no content.
-   * @default 15728640 (15MB)
+   * @default 31457280 (30MiB)
    */
   maxTotalAttachmentSize?: number;
 

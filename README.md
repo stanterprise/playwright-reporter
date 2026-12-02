@@ -48,7 +48,7 @@ export default defineConfig({
         grpcTimeout: 1000, // Timeout for gRPC calls in milliseconds
         grpcMaxMessageSize: 104857600, // Max message size (100MB default)
         maxAttachmentSize: 10485760, // Max attachment size (10MB default)
-        maxTotalAttachmentSize: 15728640, // Max combined attachment size (15MB default)
+        maxTotalAttachmentSize: 31457280, // Max combined attachment size (30MiB default)
         verbose: false, // Enable verbose logging
         debug: false, // Enable debug mode (writes gRPC messages to JSONL file)
         debugFile: "stanterprise-debug.jsonl", // Path for debug JSONL output
@@ -108,7 +108,7 @@ npx playwright test
 | `grpcTimeout`        | number  | `1000`                     | Timeout for gRPC calls in milliseconds                                                                                                                                                      |
 | `grpcMaxMessageSize` | number  | `104857600`                | Max message size in bytes (100MB default)                                                                                                                                                   |
 | `maxAttachmentSize`  | number  | `10485760`                 | Max size of each attachment in bytes. Files over the limit are reported as metadata only.                                                                                                     |
-| `maxTotalAttachmentSize` | number | `15728640`              | Max combined attachment content size per event in bytes. Attachments exceeding the limit are reported as metadata only.                                                                       |
+| `maxTotalAttachmentSize` | number | `31457280`              | Max combined attachment content size per event in bytes (30MiB). Attachments exceeding the limit are reported as metadata only.                                                                |
 | `verbose`            | boolean | `false`                    | Enable verbose logging                                                                                                                                                                      |
 | `grpcMaxRetries`     | number  | `3`                        | Maximum number of retry attempts for failed gRPC calls                                                                                                                                      |
 | `grpcRetryDelay`     | number  | `100`                      | Initial delay for retries in ms (uses exponential backoff)                                                                                                                                  |
@@ -345,7 +345,7 @@ const reporter = new StanterpriseReporter({
   grpcTimeout: 1000,
   grpcMaxMessageSize: 104857600, // 100MB
   maxAttachmentSize: 10485760, // 10MB
-  maxTotalAttachmentSize: 15728640, // 15MB
+  maxTotalAttachmentSize: 31457280, // 30MiB
   verbose: false,
 });
 ```
@@ -414,7 +414,7 @@ If you see this error with the stack trace mentioning "metadata is not iterable"
 This error can also occur when test event payloads exceed the gRPC message size limit. Common causes:
 
 1. **Large attachments**: Tests with large screenshots, videos, or trace files
-2. **Server message size limits**: the server may accept less than the reporter's configured gRPC client limit. Keep the combined attachment size within the server limit; the default 15MB attachment budget leaves room under Observer's 16MiB receive limit.
+2. **Server message size limits**: the server and message broker must allow the event after protobuf and JSON encoding overhead. Observer's 30MiB attachment budget is paired with a 40MiB gRPC receive limit and a 48MiB NATS payload limit.
 
 **Solutions:**
 
@@ -427,15 +427,16 @@ This error can also occur when test event payloads exceed the gRPC message size 
        {
          grpcMaxMessageSize: 104857600, // 100MB (default)
          maxAttachmentSize: 10485760,   // 10MB (default)
-         maxTotalAttachmentSize: 15728640, // 15MB (default)
+         maxTotalAttachmentSize: 31457280, // 30MiB (default)
        },
      ],
    ],
    ```
 
-2. **Reduce attachment sizes**:
-   - Configure Playwright to save attachments to disk instead of embedding them
-   - The reporter reads file-backed attachments and sends their contents, subject to both attachment size limits
+2. **Reduce attachment payloads**:
+   - Compress or resize files to reduce the bytes transmitted.
+   - Retain screenshots, videos, and traces only when needed. This reduces how many artifacts are sent, not the size of each one.
+   - File-backed attachments are read and sent by the reporter. Using a file path instead of a body can avoid constructing a body buffer in test code, but does not reduce bytes transmitted.
 
    ```typescript
    use: {

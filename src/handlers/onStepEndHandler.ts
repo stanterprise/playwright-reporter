@@ -30,7 +30,7 @@ export function handleOnStepEndEvent(
   const stepStatus = mapStepStatus(!!step.error);
 
   const attachments = processAttachments(
-    result,
+    step,
     options.maxAttachmentSize,
     options.maxTotalAttachmentSize,
   );
