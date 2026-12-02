@@ -47,10 +47,17 @@ export interface StanterpriseReporterOptions {
 
   /**
    * Maximum size for attachment content in bytes
-   * Attachments larger than this will only include the path reference
+   * Attachments larger than this will include metadata but no content
    * @default 10485760 (10MB)
    */
   maxAttachmentSize?: number;
+
+  /**
+   * Maximum combined attachment content size per reported event, in bytes.
+   * Attachments that exceed this limit will include metadata but no content.
+   * @default 15728640 (15MB)
+   */
+  maxTotalAttachmentSize?: number;
 
   /**
    * Whether to include verbose logging

@@ -6,15 +6,40 @@ import {
   extractErrorInfo,
 } from "../src/utils/attachmentProcessor";
 import type { TestResult, TestStep } from "@playwright/test/reporter";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const temporaryDirectories: string[] = [];
+
+function createTempAttachment(
+  content = Buffer.from("file attachment data"),
+): string {
+  const directory = mkdtempSync(join(tmpdir(), "playwright-reporter-"));
+  temporaryDirectories.push(directory);
+  const path = join(directory, "attachment.bin");
+  writeFileSync(path, content);
+  return path;
+}
 
 describe("attachmentProcessor", () => {
+  afterEach(() => {
+    for (const directory of temporaryDirectories.splice(0)) {
+      rmSync(directory, { recursive: true, force: true });
+    }
+    jest.restoreAllMocks();
+  });
+
   describe("processAttachments", () => {
     it("should return empty array when no attachments", () => {
       const result: Partial<TestResult> = {
         attachments: [],
       };
 
-      const attachments = processAttachments(result as TestResult);
+      const attachments = processAttachments(
+        result as TestResult,
+        1 * 1024 * 1024,
+      );
       expect(attachments).toHaveLength(0);
     });
 
@@ -31,7 +56,7 @@ describe("attachmentProcessor", () => {
           {
             name: "screenshot",
             contentType: "image/png",
-            path: "/path/to/screenshot.png",
+            path: createTempAttachment(),
           },
         ],
       };
@@ -40,7 +65,10 @@ describe("attachmentProcessor", () => {
       expect(attachments).toHaveLength(1);
       expect(attachments[0].name).toBe("screenshot");
       expect(attachments[0].mime_type).toBe("image/png");
-      expect(attachments[0].uri).toBe("/path/to/screenshot.png");
+      expect(attachments[0].uri).toBe("");
+      expect(attachments[0].content).toEqual(
+        Buffer.from("file attachment data"),
+      );
     });
 
     it("should process attachments with body content", () => {
@@ -55,7 +83,10 @@ describe("attachmentProcessor", () => {
         ],
       };
 
-      const attachments = processAttachments(result as TestResult);
+      const attachments = processAttachments(
+        result as TestResult,
+        1 * 1024 * 1024,
+      );
       expect(attachments).toHaveLength(1);
       expect(attachments[0].name).toBe("trace");
       expect(attachments[0].mime_type).toBe("application/zip");
@@ -68,12 +99,12 @@ describe("attachmentProcessor", () => {
           {
             name: "screenshot1",
             contentType: "image/png",
-            path: "/path/to/screenshot1.png",
+            path: createTempAttachment(),
           },
           {
             name: "screenshot2",
             contentType: "image/png",
-            path: "/path/to/screenshot2.png",
+            path: createTempAttachment(),
           },
         ],
       };
@@ -130,6 +161,80 @@ describe("attachmentProcessor", () => {
       expect(attachments[0].content).toEqual(smallBody);
     });
 
+    it("should omit file content when a path attachment exceeds the size limit", () => {
+      const fileContent = Buffer.alloc(2 * 1024 * 1024);
+      const result: Partial<TestResult> = {
+        attachments: [
+          {
+            name: "large-file",
+            contentType: "video/webm",
+            path: createTempAttachment(fileContent),
+          },
+        ],
+      };
+      const warning = jest.spyOn(console, "warn").mockImplementation();
+
+      const attachments = processAttachments(
+        result as TestResult,
+        1 * 1024 * 1024,
+      );
+
+      expect(attachments).toHaveLength(1);
+      expect(attachments[0].uri).toBe("");
+      expect(attachments[0].content).toEqual(new Uint8Array());
+      expect(warning).toHaveBeenCalledWith(
+        expect.stringContaining('Attachment "large-file"'),
+      );
+    });
+
+    it("should log and omit path attachments that cannot be read", () => {
+      const error = jest.spyOn(console, "error").mockImplementation();
+      const result: Partial<TestResult> = {
+        attachments: [
+          {
+            name: "missing-file",
+            contentType: "image/png",
+            path: "/missing/attachment.png",
+          },
+        ],
+      };
+
+      const attachments = processAttachments(result as TestResult);
+
+      expect(attachments).toHaveLength(1);
+      expect(attachments[0].uri).toBe("");
+      expect(attachments[0].content).toEqual(new Uint8Array());
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(error.mock.calls[0][0]).toBe(
+        'Failed to read attachment "missing-file" from its file path',
+      );
+      expect(error.mock.calls[0][1]).toMatchObject({ code: "ENOENT" });
+    });
+
+    it("should apply the total size limit to file-backed attachments", () => {
+      const result: Partial<TestResult> = {
+        attachments: [
+          {
+            name: "file",
+            contentType: "application/octet-stream",
+            path: createTempAttachment(Buffer.alloc(1024)),
+          },
+        ],
+      };
+      const warning = jest.spyOn(console, "warn").mockImplementation();
+
+      const attachments = processAttachments(
+        result as TestResult,
+        2048,
+        512,
+      );
+
+      expect(attachments[0].content).toEqual(new Uint8Array());
+      expect(warning).toHaveBeenCalledWith(
+        expect.stringContaining("total attachment size limit"),
+      );
+    });
+
     it("should prefer path over body even for small attachments", () => {
       const smallBody = Buffer.alloc(100);
       const result: Partial<TestResult> = {
@@ -137,7 +242,7 @@ describe("attachmentProcessor", () => {
           {
             name: "screenshot",
             contentType: "image/png",
-            path: "/path/to/file.png",
+            path: createTempAttachment(Buffer.from("file bytes")),
             body: smallBody,
           },
         ],
@@ -145,9 +250,8 @@ describe("attachmentProcessor", () => {
 
       const attachments = processAttachments(result as TestResult);
       expect(attachments).toHaveLength(1);
-      expect(attachments[0].uri).toBe("/path/to/file.png");
-      // Content should be empty when path is used
-      expect(attachments[0].content).toEqual(new Uint8Array());
+      expect(attachments[0].uri).toBe("");
+      expect(attachments[0].content).toEqual(Buffer.from("file bytes"));
     });
 
     it("should respect total attachment size limit across multiple attachments", () => {
@@ -174,7 +278,11 @@ describe("attachmentProcessor", () => {
         ],
       };
 
-      const attachments = processAttachments(result as TestResult);
+      const attachments = processAttachments(
+        result as TestResult,
+        1 * 1024 * 1024,
+        2 * 1024 * 1024,
+      );
 
       // All 3 attachments should be present (metadata)
       expect(attachments).toHaveLength(3);
@@ -194,7 +302,7 @@ describe("attachmentProcessor", () => {
           {
             name: "video-with-path",
             contentType: "video/webm",
-            path: "/path/to/video.webm",
+            path: createTempAttachment(),
           },
           {
             name: "large-trace",
@@ -204,12 +312,16 @@ describe("attachmentProcessor", () => {
         ],
       };
 
-      const attachments = processAttachments(result as TestResult);
+      const attachments = processAttachments(
+        result as TestResult,
+        1 * 1024 * 1024,
+      );
 
       expect(attachments).toHaveLength(2);
 
-      // Path attachment should always work
-      expect(attachments[0].uri).toBe("/path/to/video.webm");
+      // Path attachment content is read from disk.
+      expect(attachments[0].uri).toBe("");
+      expect(attachments[0].content).toEqual(Buffer.from("file attachment data"));
 
       // Large body should be skipped (exceeds 1MB default)
       expect(attachments[1].content).toEqual(new Uint8Array());
@@ -239,7 +351,7 @@ describe("attachmentProcessor", () => {
           {
             name: "step-screenshot",
             contentType: "image/png",
-            path: "/path/to/step-screenshot.png",
+            path: createTempAttachment(Buffer.from("step screenshot bytes")),
           },
         ],
       };
@@ -248,8 +360,10 @@ describe("attachmentProcessor", () => {
       expect(attachments).toHaveLength(1);
       expect(attachments[0].name).toBe("step-screenshot");
       expect(attachments[0].mime_type).toBe("image/png");
-      expect(attachments[0].uri).toBe("/path/to/step-screenshot.png");
-      expect(attachments[0].content).toEqual(new Uint8Array());
+      expect(attachments[0].uri).toBe("");
+      expect(attachments[0].content).toEqual(
+        Buffer.from("step screenshot bytes"),
+      );
     });
 
     it("should process TestStep attachment with body content", () => {
@@ -264,7 +378,10 @@ describe("attachmentProcessor", () => {
         ],
       };
 
-      const attachments = processAttachments(step as TestStep);
+      const attachments = processAttachments(
+        step as TestStep,
+        1 * 1024 * 1024,
+      );
       expect(attachments).toHaveLength(1);
       expect(attachments[0].name).toBe("step-trace");
       expect(attachments[0].mime_type).toBe("application/zip");
@@ -277,12 +394,12 @@ describe("attachmentProcessor", () => {
           {
             name: "step-screenshot1",
             contentType: "image/png",
-            path: "/path/to/step-screenshot1.png",
+            path: createTempAttachment(),
           },
           {
             name: "step-screenshot2",
             contentType: "image/png",
-            path: "/path/to/step-screenshot2.png",
+            path: createTempAttachment(),
           },
           {
             name: "step-log",
@@ -327,7 +444,7 @@ describe("attachmentProcessor", () => {
           {
             name: "step-screenshot",
             contentType: "image/png",
-            path: "/path/to/step-file.png",
+            path: createTempAttachment(Buffer.from("file bytes")),
             body: bodyContent,
           },
         ],
@@ -335,9 +452,8 @@ describe("attachmentProcessor", () => {
 
       const attachments = processAttachments(step as TestStep);
       expect(attachments).toHaveLength(1);
-      expect(attachments[0].uri).toBe("/path/to/step-file.png");
-      // Content should be empty when path is used
-      expect(attachments[0].content).toEqual(new Uint8Array());
+      expect(attachments[0].uri).toBe("");
+      expect(attachments[0].content).toEqual(Buffer.from("file bytes"));
     });
 
     it("should respect total size limit for TestStep attachments", () => {
@@ -363,7 +479,11 @@ describe("attachmentProcessor", () => {
         ],
       };
 
-      const attachments = processAttachments(step as TestStep);
+      const attachments = processAttachments(
+        step as TestStep,
+        1 * 1024 * 1024,
+        2 * 1024 * 1024,
+      );
 
       // All 3 attachments should be present
       expect(attachments).toHaveLength(3);
@@ -383,7 +503,7 @@ describe("attachmentProcessor", () => {
           {
             name: "step-video",
             contentType: "video/webm",
-            path: "/path/to/step-video.webm",
+            path: createTempAttachment(),
           },
           {
             name: "step-log",
@@ -397,8 +517,10 @@ describe("attachmentProcessor", () => {
       expect(attachments).toHaveLength(2);
 
       // Path attachment
-      expect(attachments[0].uri).toBe("/path/to/step-video.webm");
-      expect(attachments[0].content).toEqual(new Uint8Array());
+      expect(attachments[0].uri).toBe("");
+      expect(attachments[0].content).toEqual(
+        Buffer.from("file attachment data"),
+      );
 
       // Body attachment
       expect(attachments[1].content).toEqual(bodyContent);
@@ -451,12 +573,12 @@ describe("attachmentProcessor", () => {
           {
             name: "video",
             contentType: "video/webm",
-            path: "/path/to/video.webm",
+            path: createTempAttachment(),
           },
           {
             name: "trace",
             contentType: "application/zip",
-            path: "/path/to/trace.zip",
+            path: createTempAttachment(),
           },
           {
             name: "log",

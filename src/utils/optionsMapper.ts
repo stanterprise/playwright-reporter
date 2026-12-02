@@ -16,6 +16,8 @@ export default function defineOptions(
   result.grpcTimeout = providedOptions.grpcTimeout ?? 1000;
   result.grpcMaxMessageSize = providedOptions.grpcMaxMessageSize ?? 104_857_600;
   result.maxAttachmentSize = providedOptions.maxAttachmentSize ?? 10_485_760;
+  result.maxTotalAttachmentSize =
+    providedOptions.maxTotalAttachmentSize ?? 15_728_640;
   result.verbose = providedOptions.verbose ?? false;
   result.grpcMaxRetries = providedOptions.grpcMaxRetries ?? 3;
   result.grpcRetryDelay = providedOptions.grpcRetryDelay ?? 100;

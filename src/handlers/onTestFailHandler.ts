@@ -23,7 +23,11 @@ export function handleOnTestFailEvent(
   const { errorMessage: failureMessage, stackTrace } = extractErrorInfo(result);
 
   // Process attachments for failed tests
-  const attachments = processAttachments(result);
+  const attachments = processAttachments(
+    result,
+    options.maxAttachmentSize,
+    options.maxTotalAttachmentSize,
+  );
 
   // Build and send the TestFailure event
   const request = new TestFailureEventRequest({
