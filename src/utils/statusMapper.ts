@@ -18,7 +18,7 @@ export function mapTestStatus(status: TestResult["status"]): number {
     case "skipped":
       return TestStatus.SKIPPED;
     case "timedOut":
-      return TestStatus.FAILED; // Treat timeout as failed
+      return TestStatus.TIMEDOUT;
     default:
       return TestStatus.UNKNOWN;
   }

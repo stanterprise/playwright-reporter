@@ -33,6 +33,7 @@ export function handleOnTestBeginEvent(
       start_time: createTimestamp(result.startTime),
       tags: test.tags,
       execution_id: executionId,
+      expected_status: test.expectedStatus,
     }),
   });
 

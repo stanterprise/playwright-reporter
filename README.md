@@ -4,13 +4,21 @@ Custom Playwright test reporter that sends test results to Stanterprise via gRPC
 
 ## Features
 
-- 📊 **Comprehensive Test Reporting**: Reports test lifecycle events including begin, end, and failures
+- 📊 **Comprehensive Test Reporting**: Reports lifecycle events, test errors, and run status
 - 🔄 **Step Tracking**: Tracks and reports individual test steps with timing and status
 - 📎 **Attachment Support**: Handles screenshots, videos, and other test attachments
 - 🔌 **gRPC Integration**: Communicates with Stanterprise backend via gRPC protocol
 - ⚙️ **Configurable**: Supports environment variables and configuration options
 - 🐛 **Debug Mode**: Captures outgoing gRPC messages to a JSONL file for troubleshooting
 - 🛡️ **Error Resilient**: Graceful error handling that doesn't interrupt test execution
+
+### Playwright outcome reporting
+
+The reporter preserves each attempt's raw Playwright status and also sends
+`expectedStatus` and, when available, `test.outcome()`. Observer uses the outcome
+for the overall test status, so an expected `test.fail()` failure counts as
+passed while its failed attempt and error details remain available. Timeouts are
+reported as `TIMEDOUT`.
 
 ## Installation
 
