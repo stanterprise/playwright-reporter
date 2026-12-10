@@ -20,8 +20,8 @@ describe("statusMapper", () => {
       expect(mapTestStatus("skipped")).toBe(TestStatus.SKIPPED);
     });
 
-    it("should map 'timedOut' status to FAILED", () => {
-      expect(mapTestStatus("timedOut")).toBe(TestStatus.FAILED);
+    it("should map 'timedOut' status to TIMEDOUT", () => {
+      expect(mapTestStatus("timedOut")).toBe(TestStatus.TIMEDOUT);
     });
 
     it("should map 'interrupted' status to UNKNOWN", () => {

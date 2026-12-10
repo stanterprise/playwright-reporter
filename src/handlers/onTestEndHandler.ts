@@ -68,6 +68,8 @@ export function handleOnTestEndEvent(
       retry_index: result.retry,
       retry_count: test.retries,
       execution_id: executionId,
+      expected_status: test.expectedStatus,
+      outcome: typeof test.outcome === "function" ? test.outcome() : undefined,
     }),
   });
 

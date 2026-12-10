@@ -23,7 +23,6 @@ import {
   handleOnStepEndEvent,
   handleOnTestBeginEvent,
   handleOnTestEndEvent,
-  handleOnTestFailEvent,
 } from "./handlers";
 
 export default class StanterpriseReporter implements Reporter {
@@ -228,23 +227,6 @@ export default class StanterpriseReporter implements Reporter {
     }
     if (this.options.grpcEnabled) {
       handleOnTestEndEvent(
-        test,
-        result,
-        this.runId,
-        this.executionId,
-        this.grpcClient!,
-        this.options,
-        this.messageQueue,
-      );
-    }
-  }
-
-  onTestFail(test: TestCase, result: TestResult): void {
-    if (this.options.verbose) {
-      console.log(`Stanterprise Reporter: Test failed - ${test.title}`);
-    }
-    if (this.options.grpcEnabled) {
-      handleOnTestFailEvent(
         test,
         result,
         this.runId,
