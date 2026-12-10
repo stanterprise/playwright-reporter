@@ -6,10 +6,13 @@ import path from "path";
 type CapturedOutcome = {
   expectedStatus: string;
   outcome: string;
+  retry: number;
   status: string;
 };
 
-const expectedOutcomes: Record<string, CapturedOutcome> = {
+type FinalOutcome = Omit<CapturedOutcome, "retry">;
+
+const expectedOutcomes: Record<string, FinalOutcome> = {
   "01 plain pass": {
     expectedStatus: "passed",
     outcome: "expected",
@@ -112,6 +115,51 @@ const expectedOutcomes: Record<string, CapturedOutcome> = {
   },
 };
 
+const expectedRetryAttempts: Record<string, CapturedOutcome[]> = {
+  "13 fail then pass retry": [
+    {
+      expectedStatus: "passed",
+      outcome: "unexpected",
+      retry: 0,
+      status: "failed",
+    },
+    {
+      expectedStatus: "passed",
+      outcome: "flaky",
+      retry: 1,
+      status: "passed",
+    },
+  ],
+  "14 test.fail pass then fail retry": [
+    {
+      expectedStatus: "failed",
+      outcome: "unexpected",
+      retry: 0,
+      status: "passed",
+    },
+    {
+      expectedStatus: "failed",
+      outcome: "flaky",
+      retry: 1,
+      status: "failed",
+    },
+  ],
+  "19 failure then skip retry": [
+    {
+      expectedStatus: "passed",
+      outcome: "unexpected",
+      retry: 0,
+      status: "failed",
+    },
+    {
+      expectedStatus: "skipped",
+      outcome: "flaky",
+      retry: 1,
+      status: "skipped",
+    },
+  ],
+};
+
 describe("Playwright outcome conformance", () => {
   jest.setTimeout(55_000);
 
@@ -147,16 +195,24 @@ describe("Playwright outcome conformance", () => {
           `Playwright conformance run exited unexpectedly (status ${run.status}, signal ${run.signal}): ${run.stdout.toString()}\n${run.stderr.toString()}`,
         );
       }
-      const captured = JSON.parse(readFileSync(capturePath, "utf8")) as Record<
-        string,
-        CapturedOutcome
-      >;
+      const captured = JSON.parse(
+        readFileSync(capturePath, "utf8"),
+      ) as Record<string, CapturedOutcome[]>;
       if (Object.keys(captured).length === 0) {
         throw new Error(
           `Playwright captured no tests. stdout: ${run.stdout.toString()}\nstderr: ${run.stderr.toString()}`,
         );
       }
-      expect(captured).toEqual(expectedOutcomes);
+      const finalOutcomes = Object.fromEntries(
+        Object.entries(captured).map(([title, attempts]) => {
+          const { expectedStatus, outcome, status } = attempts.at(-1) ?? {};
+          return [title, { expectedStatus, outcome, status }];
+        }),
+      );
+      expect(finalOutcomes).toEqual(expectedOutcomes);
+      for (const [title, attempts] of Object.entries(expectedRetryAttempts)) {
+        expect(captured[title]).toEqual(attempts);
+      }
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }

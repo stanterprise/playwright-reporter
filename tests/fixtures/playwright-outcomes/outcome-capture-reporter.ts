@@ -9,18 +9,22 @@ import type {
 type OutcomeRecord = {
   expectedStatus: string;
   outcome: string;
+  retry: number;
   status: string;
 };
 
 export default class OutcomeCaptureReporter implements Reporter {
-  private readonly outcomes = new Map<string, OutcomeRecord>();
+  private readonly outcomes = new Map<string, OutcomeRecord[]>();
 
   onTestEnd(test: TestCase, result: TestResult): void {
-    this.outcomes.set(test.title, {
+    const attempts = this.outcomes.get(test.title) ?? [];
+    attempts.push({
       expectedStatus: test.expectedStatus,
       outcome: test.outcome(),
+      retry: result.retry,
       status: result.status,
     });
+    this.outcomes.set(test.title, attempts);
   }
 
   onEnd(_result: FullResult): void {
