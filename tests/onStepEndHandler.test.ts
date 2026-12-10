@@ -642,6 +642,41 @@ describe("handleOnStepEndEvent", () => {
   });
 
   describe("step attachment handling", () => {
+    it("does not duplicate test.attach attachments on the step event", () => {
+      const step: TestStep = {
+        title: 'Attach "report.txt"',
+        category: "test.attach",
+        startTime: new Date("2023-01-01T00:00:00Z"),
+        duration: 1000,
+        annotations: [],
+        steps: [],
+        titlePath: () => ['Attach "report.txt"'],
+        attachments: [
+          {
+            name: "report.txt",
+            contentType: "text/plain",
+            body: Buffer.from("report contents"),
+          },
+        ],
+      } as unknown as TestStep;
+
+      handleOnStepEndEvent(
+        mockTest,
+        mockResult,
+        step,
+        "run-123",
+        mockClient,
+        mockOptions,
+      );
+
+      const request = jest.mocked(reportUnary).mock.calls[0]?.[3] as {
+        step?: {
+          attachments?: unknown[];
+        };
+      };
+      expect(request.step?.attachments).toHaveLength(0);
+    });
+
     it("should handle step with no attachments", () => {
       const step: TestStep = {
         title: "Step without attachments",

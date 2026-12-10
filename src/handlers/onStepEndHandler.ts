@@ -29,11 +29,15 @@ export function handleOnStepEndEvent(
   // Map step error to status
   const stepStatus = mapStepStatus(!!step.error);
 
-  const attachments = processAttachments(
-    step,
-    options.maxAttachmentSize,
-    options.maxTotalAttachmentSize,
-  );
+  // Playwright also includes test.attach attachments in TestResult.attachments.
+  const attachments =
+    step.category === "test.attach"
+      ? []
+      : processAttachments(
+          step,
+          options.maxAttachmentSize,
+          options.maxTotalAttachmentSize,
+        );
 
   // Build metadata from step annotations
   const metadata = buildStepMetadata(step);
