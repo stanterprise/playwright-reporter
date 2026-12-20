@@ -4,6 +4,7 @@ import { StepEndEventRequest } from "@stanterprise/protobuf/testsystem/v1/events
 import {
   createDuration,
   createTimestamp,
+  formatLocation,
   mapStepStatus,
   buildStepMetadata,
   toMetadataMap,
@@ -49,9 +50,7 @@ export function handleOnStepEndEvent(
   const errorStack = step.error?.stack || "";
   const errorValue = step.error?.value || "";
   const errorSnippet = step.error?.snippet || "";
-  const errorLocation = step.error?.location
-    ? `${step.error.location.file}:${step.error.location.line}:${step.error.location.column}`
-    : "";
+  const errorLocation = formatLocation(step.error?.location) ?? "";
 
   // Combine all error information into metadata for comprehensive error tracking
   const errorMetadata: Record<string, string> = {};
@@ -74,9 +73,7 @@ export function handleOnStepEndEvent(
       status: stepStatus,
       error: errorMessage,
       errors: errorMessage ? [errorMessage] : [],
-      location: step.location
-        ? `${step.location.file}:${step.location.line}:${step.location.column}`
-        : "",
+      location: formatLocation(step.location) ?? "",
       metadata: toMetadataMap({ ...metadata, ...errorMetadata }),
       parent_step_id: step.parent
         ? generateStepId(step.parent, test)

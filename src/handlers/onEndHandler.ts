@@ -49,6 +49,7 @@ export function handleOnEndEvent(
     run_id: runId,
     final_status: mapTestStatus(result.status),
     start_time: createTimestampFromMs(validStartTimeMs),
+    end_time: createTimestampFromMs(validStartTimeMs + validDuration),
     duration: createDuration(validDuration),
     metadata: toMetadataMap(metadata || {}),
     execution_id: executionId,

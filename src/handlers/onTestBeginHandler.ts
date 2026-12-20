@@ -1,6 +1,6 @@
 import { TestCaseRun } from "@stanterprise/protobuf/testsystem/v1/entities";
 import { TestBeginEventRequest } from "@stanterprise/protobuf/testsystem/v1/events";
-import { createTimestamp, generateSuiteId } from "../utils";
+import { createTimestamp, formatLocation, generateSuiteId } from "../utils";
 import { TestCase, TestResult } from "@playwright/test/reporter";
 import { StanterpriseReporterOptions } from "../types";
 import * as grpc from "@grpc/grpc-js";
@@ -25,9 +25,7 @@ export function handleOnTestBeginEvent(
       run_id: runId,
       retry_index: result.retry,
       retry_count: test.retries,
-      location: test.location
-        ? `${test.location.file}:${test.location.line}:${test.location.column}`
-        : undefined,
+      location: formatLocation(test.location),
       status: TestStatus.RUNNING,
       test_suite_id: generateSuiteId(test.parent),
       start_time: createTimestamp(result.startTime),
