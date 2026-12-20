@@ -51,10 +51,14 @@ describe("handleOnEndEvent", () => {
     const request = jest.mocked(reportUnary).mock.calls[0]?.[3] as {
       execution_id?: string;
       run_id?: string;
+      end_time?: { seconds: number; nanos: number };
     };
 
     expect(request.execution_id).toBe(mockExecutionId);
     expect(request.run_id).toBe(mockRunId);
+    expect(request.end_time?.seconds).toBe(
+      new Date("2023-01-01T00:00:01Z").getTime() / 1000,
+    );
   });
 
   it("should handle undefined duration", () => {

@@ -2,7 +2,12 @@ import { TestCase, TestResult, TestStep } from "@playwright/test/reporter";
 import { StepRun } from "@stanterprise/protobuf/testsystem/v1/entities";
 import { StepBeginEventRequest } from "@stanterprise/protobuf/testsystem/v1/events";
 import { StanterpriseReporterOptions } from "../types";
-import { createTimestamp, buildStepMetadata, toMetadataMap } from "../utils";
+import {
+  createTimestamp,
+  buildStepMetadata,
+  formatLocation,
+  toMetadataMap,
+} from "../utils";
 import * as grpc from "@grpc/grpc-js";
 import { reportUnary } from "../client/grpcClient";
 import { generateStepId } from "../utils";
@@ -35,9 +40,7 @@ export function handleOnStepBeginEvent(
       status: TestStatus.RUNNING,
       type: step.category,
       start_time: createTimestamp(step.startTime),
-      location: step.location
-        ? `${step.location.file}:${step.location.line}:${step.location.column}`
-        : undefined,
+      location: formatLocation(step.location),
       metadata: toMetadataMap(metadata),
       parent_step_id: step.parent
         ? generateStepId(step.parent, test)

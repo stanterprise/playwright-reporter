@@ -10,7 +10,13 @@ import {
   SuiteType,
   TestCaseRun,
 } from "@stanterprise/protobuf/testsystem/v1/entities";
-import { generateSuiteId, getEnvVariables, toMetadataMap } from "../utils";
+import {
+  createTimestamp,
+  formatLocation,
+  generateSuiteId,
+  getEnvVariables,
+  toMetadataMap,
+} from "../utils";
 import { TestStatus } from "@stanterprise/protobuf/testsystem/v1/common";
 
 export function handleOnBeginEvent(
@@ -21,6 +27,7 @@ export function handleOnBeginEvent(
   executionId: string,
   client: grpc.Client,
   options: StanterpriseReporterOptions,
+  startTime: Date,
   queue?: MessageQueue,
 ) {
   // Report root suite and all child suites recursively
@@ -50,6 +57,7 @@ export function handleOnBeginEvent(
     test_suites: mapSuites(suite, runId, executionId),
     total_tests: suite.allTests().length,
     metadata: toMetadataMap(metadata),
+    start_time: createTimestamp(startTime),
   });
 
   reportUnary(
@@ -128,9 +136,7 @@ function mapSingleSuite(
           run_id: runId,
           test_suite_id: suiteId,
           tags: test.tags,
-          location: test.location
-            ? `${test.location.file}:${test.location.line}:${test.location.column}`
-            : undefined,
+          location: formatLocation(test.location),
           status: TestStatus.NOT_RUN,
           retry_count: test.retries,
           retry_index: 0,
@@ -139,8 +145,6 @@ function mapSingleSuite(
     ),
     test_case_ids: suite.tests.map((test) => test.id),
     type: type,
-    location: suite.location
-      ? `${suite.location.file}:${suite.location.line}:${suite.location.column}`
-      : undefined,
+    location: formatLocation(suite.location),
   });
 }

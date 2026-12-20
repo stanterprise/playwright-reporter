@@ -13,6 +13,7 @@ import { randomUUID } from "crypto";
 import { StanterpriseReporterOptions } from "./types";
 import defineOptions from "./utils/optionsMapper";
 import { initDebugFile } from "./utils/debugLogger";
+import { setLocationRoot } from "./utils/locationFormatter";
 import getClient from "./client/grpcClient";
 import { MessageQueue } from "./client/messageQueue";
 import {
@@ -65,6 +66,8 @@ export default class StanterpriseReporter implements Reporter {
   }
 
   onBegin(config: FullConfig, suite: Suite): void {
+    this.runStartTime = new Date();
+    setLocationRoot(config);
     if (config.shard) {
       this.metadata["shard.current"] = String(config.shard.current);
       this.metadata["shard.total"] = String(config.shard.total);
@@ -104,6 +107,7 @@ export default class StanterpriseReporter implements Reporter {
         this.executionId,
         this.grpcClient!,
         this.options,
+        this.runStartTime,
         this.messageQueue,
       );
     }
