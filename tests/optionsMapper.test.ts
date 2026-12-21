@@ -14,6 +14,16 @@ describe("defineOptions", () => {
     delete process.env.STANTERPRISE_GRPC_PORT;
     delete process.env.STANTERPRISE_DEBUG;
     delete process.env.STANTERPRISE_DEBUG_FILE;
+    delete process.env.STANTERPRISE_MAX_IN_FLIGHT;
+  });
+
+  it("defaults grpcMaxInFlight to 16 and reads STANTERPRISE_MAX_IN_FLIGHT", () => {
+    expect(defineOptions({}).grpcMaxInFlight).toBe(16);
+    process.env.STANTERPRISE_MAX_IN_FLIGHT = "4";
+    expect(defineOptions({}).grpcMaxInFlight).toBe(4);
+    expect(defineOptions({ grpcMaxInFlight: 2 }).grpcMaxInFlight).toBe(2);
+    process.env.STANTERPRISE_MAX_IN_FLIGHT = "0";
+    expect(() => defineOptions({})).toThrow(RangeError);
   });
 
   it("should apply default values for all options", () => {

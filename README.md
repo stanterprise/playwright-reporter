@@ -79,6 +79,7 @@ You can also configure the reporter using environment variables:
 - `STANTERPRISE_META_*`: Custom metadata fields for test runs (prefix will be stripped)
 - `STANTERPRISE_DEBUG`: Enable debug mode — captures outgoing gRPC messages to a JSONL file (default: `false`; case-insensitive: `"true"`, `"TRUE"`, `"True"` all work)
 - `STANTERPRISE_DEBUG_FILE`: File path for debug JSONL output (default: `stanterprise-debug.jsonl`)
+- `STANTERPRISE_MAX_IN_FLIGHT`: Maximum gRPC calls in flight at once (default: `16`); the `grpcMaxInFlight` option takes precedence
 
 Keep the ingestion key in CI's secret store, not in reporter configuration,
 test metadata, or source control. The key is sent only in gRPC metadata and is
@@ -120,6 +121,7 @@ npx playwright test
 | `verbose`            | boolean | `false`                    | Enable verbose logging                                                                                                                                                                      |
 | `grpcMaxRetries`     | number  | `3`                        | Maximum number of retry attempts for failed gRPC calls                                                                                                                                      |
 | `grpcRetryDelay`     | number  | `100`                      | Initial delay for retries in ms (uses exponential backoff)                                                                                                                                  |
+| `grpcMaxInFlight`    | number  | `16`                       | Maximum gRPC calls in flight at once (env: `STANTERPRISE_MAX_IN_FLIGHT`). Events of one test stay in order; `1` sends every event sequentially. See [Event delivery](#event-delivery). |
 | `debug`              | boolean | `false`                    | Enable debug mode — writes all outgoing gRPC messages to a JSONL file. **Warning:** output may include sensitive request payloads and grow very large. Use only in controlled environments. |
 | `debugFile`          | string  | `stanterprise-debug.jsonl` | File path for debug JSONL output. Parent directories are created automatically if they do not exist.                                                                                        |
 
@@ -162,11 +164,27 @@ To disable retries:
 }
 ```
 
-The reporter sends events sequentially and waits for its queue, including retry
-delays, before closing its gRPC connection. Retry delays keep the Node process
-alive during shutdown. A large backlog or an unavailable server can therefore
-extend shutdown; `grpcTimeout` applies to each attempt and the retry limit
-applies to each event.
+### Event delivery
+
+Each event is a separate gRPC call, so sending one at a time is limited by the
+network round trip: at 50 ms, a suite with 7,500 step events needs over six
+minutes after the tests finish. The reporter therefore keeps up to
+`grpcMaxInFlight` calls (default 16) in flight:
+
+- Events of the same test (test begin/end, step begin/end) are sent one at a
+  time, in order. Observer orders events per test, so this is the ordering it
+  relies on.
+- Run start is sent before anything else and run end after everything else.
+- Events of different tests may arrive in any order.
+
+Set `grpcMaxInFlight: 1` to send every event sequentially.
+
+The reporter waits for its queue, including retry delays, before closing its
+gRPC connection; there is no shutdown timeout. If sending takes longer than two
+seconds after the run, it prints how many events are pending and how long
+sending took. Retry delays keep the Node process alive during shutdown. A large
+backlog or an unavailable server can therefore extend shutdown; `grpcTimeout`
+applies to each attempt and the retry limit applies to each event.
 
 If an event still fails after retries, the reporter logs the error and continues
 with the queue. The completion message means queue processing has finished, not

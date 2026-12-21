@@ -1,7 +1,7 @@
 import { StanterpriseReporterOptions } from "../types";
 import * as grpc from "@grpc/grpc-js";
 import { writeDebugEntry } from "../utils/debugLogger";
-import { MessageQueue } from "./messageQueue";
+import { EnqueueOptions, MessageQueue } from "./messageQueue";
 
 export default function getClient(
   options: StanterpriseReporterOptions,
@@ -195,13 +195,37 @@ async function attemptWithRetries(
   throw lastError || new Error("Retry loop exhausted without result");
 }
 
+const BARRIER_PATHS = new Set([
+  "/testsystem.v1.observer.TestEventCollector/ReportRunStart",
+  "/testsystem.v1.observer.TestEventCollector/ReportRunEnd",
+]);
+
+/**
+ * Derives the queue ordering for an event. Observer only orders events that
+ * share a partition key (run + test), so events of one test share a lane and
+ * run start/end act as barriers around everything else.
+ */
+export function queueOptionsFor(
+  grpcPath: string,
+  message: unknown,
+): EnqueueOptions {
+  if (BARRIER_PATHS.has(grpcPath)) {
+    return { barrier: true };
+  }
+  const m = message as
+    | { test_case?: { id?: string }; step?: { test_case_id?: string } }
+    | undefined;
+  const testId = m?.test_case?.id || m?.step?.test_case_id;
+  return testId ? { lane: `test:${testId}` } : {};
+}
+
 /**
  * Helper: generic unary call using raw method path with retry support.
  *
- * When a `queue` is provided the call is enqueued and executed only after all
- * previously enqueued calls have completed, guaranteeing sequential delivery to
- * the server. Without a queue the call is executed immediately (legacy / test
- * behaviour).
+ * When a `queue` is provided the call is enqueued with the ordering derived by
+ * `queueOptionsFor`: events of the same test are delivered in order, run
+ * start/end fence everything else, and other events are pipelined. Without a
+ * queue the call is executed immediately (legacy / test behaviour).
  */
 export async function reportUnary(
   options: StanterpriseReporterOptions,
@@ -234,7 +258,7 @@ export async function reportUnary(
   };
 
   if (queue) {
-    return queue.enqueue(execute);
+    return queue.enqueue(execute, queueOptionsFor(grpcPath, message));
   }
 
   return execute();

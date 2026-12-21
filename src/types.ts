@@ -79,6 +79,14 @@ export interface StanterpriseReporterOptions {
   grpcRetryDelay?: number;
 
   /**
+   * Maximum number of gRPC calls in flight at once. Events of the same test
+   * stay in order; run start/end are always sent alone. `1` sends every event
+   * sequentially. Env: `STANTERPRISE_MAX_IN_FLIGHT`.
+   * @default 16
+   */
+  grpcMaxInFlight?: number;
+
+  /**
    * Whether to enable debug mode, which writes all outgoing gRPC messages to a JSONL file.
    * Warning: debug output may include full request payloads, including attachment content
    * and metadata, which can contain sensitive values. Debug files may also grow very large.

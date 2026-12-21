@@ -1,70 +1,124 @@
+export interface EnqueueOptions {
+  /**
+   * Tasks sharing a lane run strictly in enqueue order. Tasks in different
+   * lanes may run concurrently, up to the queue's `maxInFlight` limit.
+   */
+  lane?: string;
+  /**
+   * A barrier waits for every previously enqueued task to settle and runs
+   * alone; every later task waits for the barrier to settle.
+   */
+  barrier?: boolean;
+}
+
+const DEFAULT_LANE = "";
+
 /**
- * A sequential async message queue that processes enqueued tasks one at a time,
- * guaranteeing that each task completes before the next one begins.
+ * An async message queue that pipelines gRPC calls while preserving the order
+ * the server relies on.
  *
- * This ensures that gRPC messages are delivered to the server in the exact order
- * they were enqueued, regardless of how quickly each individual call completes.
- * It also serializes debug file writes as a side effect, since those are performed
- * inside each task.
+ * Observer orders events per partition key (run + test), so only events of the
+ * same test must arrive in order. Each task joins a lane; a lane runs its
+ * tasks one at a time, and up to `maxInFlight` tasks from different lanes run
+ * concurrently. Barrier tasks (run start/end) fence everything around them.
+ *
+ * With `maxInFlight = 1` (the default) every task runs strictly in enqueue
+ * order, matching the original sequential behaviour.
  */
 export class MessageQueue {
-  private tasks: Array<() => Promise<void>> = [];
-  private processing = false;
-  private drainResolvers: Array<() => void> = [];
+  readonly maxInFlight: number;
+
+  private laneTails = new Map<string, Promise<void>>();
+  private fence: Promise<void> = Promise.resolve();
+  private pending = new Set<Promise<void>>();
+  private active = 0;
+  private slotWaiters: Array<() => void> = [];
+  private settledCount = 0;
+
+  constructor(maxInFlight: number = 1) {
+    if (!Number.isInteger(maxInFlight) || maxInFlight < 1) {
+      throw new RangeError("maxInFlight must be an integer >= 1");
+    }
+    this.maxInFlight = maxInFlight;
+  }
+
+  /** Number of tasks enqueued but not yet settled. */
+  get size(): number {
+    return this.pending.size;
+  }
+
+  /** Number of tasks that have settled (resolved or rejected). */
+  get settled(): number {
+    return this.settledCount;
+  }
 
   /**
    * Adds a task to the queue and returns a Promise that resolves (or rejects)
-   * when the task has been executed. If the queue is idle the task starts
-   * immediately; otherwise it waits for all preceding tasks to finish first.
+   * with the task's result once it has been executed.
    */
-  enqueue<T>(fn: () => Promise<T>): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
-      this.tasks.push(async () => {
-        try {
-          const result = await fn();
-          resolve(result);
-        } catch (e) {
-          reject(e);
-        }
-      });
+  enqueue<T>(fn: () => Promise<T>, opts: EnqueueOptions = {}): Promise<T> {
+    let startAfter: Promise<unknown>;
+    let lane: string | undefined;
 
-      if (!this.processing) {
-        this.processNext();
+    if (opts.barrier) {
+      startAfter = Promise.all(this.pending);
+    } else {
+      lane =
+        this.maxInFlight === 1 ? DEFAULT_LANE : (opts.lane ?? DEFAULT_LANE);
+      const tail = this.laneTails.get(lane);
+      startAfter = tail ? Promise.all([this.fence, tail]) : this.fence;
+    }
+
+    const result = startAfter.then(() => this.runWithSlot(fn));
+    const done: Promise<void> = result.then(
+      () => undefined,
+      () => undefined,
+    );
+
+    this.pending.add(done);
+    void done.then(() => {
+      this.pending.delete(done);
+      this.settledCount++;
+      if (lane !== undefined && this.laneTails.get(lane) === done) {
+        this.laneTails.delete(lane);
       }
     });
+
+    if (opts.barrier) {
+      this.fence = done;
+      this.laneTails.clear();
+    } else {
+      this.laneTails.set(lane!, done);
+    }
+
+    return result;
   }
 
   /**
-   * Returns a Promise that resolves once the queue has been fully drained
-   * (i.e. all currently enqueued tasks have finished). Resolves immediately
-   * if the queue is already empty.
+   * Resolves once every task enqueued so far, and any enqueued while
+   * draining, has settled. Resolves immediately if the queue is idle.
    */
-  drain(): Promise<void> {
-    if (!this.processing && this.tasks.length === 0) {
-      return Promise.resolve();
+  async drain(): Promise<void> {
+    while (this.pending.size > 0) {
+      await Promise.all(this.pending);
     }
-    return new Promise<void>((resolve) => {
-      this.drainResolvers.push(resolve);
-    });
   }
 
-  private async processNext(): Promise<void> {
-    this.processing = true;
-
-    while (this.tasks.length > 0) {
-      const task = this.tasks.shift()!;
-      try {
-        await task();
-      } catch {
-        // Each task's promise already carries the error to its caller.
-        // Errors must not stop the queue from processing subsequent tasks.
+  private async runWithSlot<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.active >= this.maxInFlight) {
+      await new Promise<void>((resolve) => this.slotWaiters.push(resolve));
+    } else {
+      this.active++;
+    }
+    try {
+      return await fn();
+    } finally {
+      const next = this.slotWaiters.shift();
+      if (next) {
+        next();
+      } else {
+        this.active--;
       }
     }
-
-    this.processing = false;
-
-    const resolvers = this.drainResolvers;
-    this.drainResolvers = [];
-    resolvers.forEach((r) => r());
   }
 }

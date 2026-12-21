@@ -27,6 +27,12 @@ export default function defineOptions(
   result.verbose = providedOptions.verbose ?? false;
   result.grpcMaxRetries = providedOptions.grpcMaxRetries ?? 3;
   result.grpcRetryDelay = providedOptions.grpcRetryDelay ?? 100;
+  result.grpcMaxInFlight = validateMaxInFlight(
+    providedOptions.grpcMaxInFlight ??
+      (process.env.STANTERPRISE_MAX_IN_FLIGHT
+        ? Number(process.env.STANTERPRISE_MAX_IN_FLIGHT)
+        : 16),
+  );
   result.debug =
     providedOptions.debug ??
     (process.env.STANTERPRISE_DEBUG || "").toLowerCase() === "true";
@@ -40,6 +46,13 @@ export default function defineOptions(
     (process.env.STANTERPRISE_GRPC_TLS || "true").toLowerCase() === "true";
 
   return result;
+}
+
+function validateMaxInFlight(value: number): number {
+  if (!Number.isInteger(value) || value < 1) {
+    throw new RangeError("grpcMaxInFlight must be an integer >= 1");
+  }
+  return value;
 }
 
 function validateAttachmentSizeLimit(name: string, value: number): number {
