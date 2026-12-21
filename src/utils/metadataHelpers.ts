@@ -125,6 +125,14 @@ export function flattenConfigMetadata(
   const seen = new WeakSet<object>();
 
   const visit = (key: string, value: unknown): void => {
+    if (
+      key === "gitCommit.author" ||
+      key.startsWith("gitCommit.author.") ||
+      key === "gitCommit.committer" ||
+      key.startsWith("gitCommit.committer.")
+    ) {
+      return;
+    }
     if (value === null || value === undefined) {
       return;
     }
