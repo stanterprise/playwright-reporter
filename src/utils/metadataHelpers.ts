@@ -104,6 +104,62 @@ export function buildStepMetadata(step: TestStep): Record<string, string> {
 }
 
 /**
+ * Config metadata keys that are never reported. Playwright adds `gitDiff` on CI
+ * (up to 100KB of source changes), which is too large and potentially sensitive.
+ */
+const EXCLUDED_CONFIG_METADATA_KEYS = new Set(["gitDiff"]);
+
+/**
+ * Flatten `config.metadata` into string key-value pairs.
+ * Nested objects and arrays become dotted keys (`ci.commitHref`,
+ * `gitCommit.author.name`), so values Playwright adds on CI stay readable
+ * instead of becoming "[object Object]". Null, undefined, functions and
+ * circular references are skipped.
+ * @param metadata Playwright config metadata
+ * @returns Record of metadata key-value pairs
+ */
+export function flattenConfigMetadata(
+  metadata: Record<string, unknown> | undefined
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  const seen = new WeakSet<object>();
+
+  const visit = (key: string, value: unknown): void => {
+    if (value === null || value === undefined) {
+      return;
+    }
+    if (value instanceof Date) {
+      if (!Number.isNaN(value.getTime())) {
+        result[key] = value.toISOString();
+      }
+      return;
+    }
+    if (typeof value === "object") {
+      if (seen.has(value)) {
+        return;
+      }
+      seen.add(value);
+      for (const [childKey, childValue] of Object.entries(value)) {
+        visit(`${key}.${childKey}`, childValue);
+      }
+      seen.delete(value);
+      return;
+    }
+    if (typeof value === "function" || typeof value === "symbol") {
+      return;
+    }
+    result[key] = truncateValue(String(value));
+  };
+
+  for (const [key, value] of Object.entries(metadata ?? {})) {
+    if (!EXCLUDED_CONFIG_METADATA_KEYS.has(key)) {
+      visit(key, value);
+    }
+  }
+  return result;
+}
+
+/**
  * Convert metadata object to Map for protobuf serialization
  * Protobuf requires Map<string, string> for metadata fields
  * @param metadata Record of metadata key-value pairs

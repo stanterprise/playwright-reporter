@@ -96,6 +96,8 @@ For example:
 - `STANTERPRISE_META_BRANCH=main` becomes `BRANCH: main` in metadata
 - `STANTERPRISE_META_COMMIT_SHA=abc123` becomes `COMMIT_SHA: abc123` in metadata
 
+The Playwright config's `metadata` is also reported. Nested values are flattened into dotted keys, so the CI and git details Playwright adds (see `captureGitInfo`) arrive as `ci.commitHref`, `ci.buildHref`, `gitCommit.hash`, `gitCommit.subject`, `gitCommit.author.name` and so on. `null`/`undefined` values are skipped, and `gitDiff` is never sent because it can hold up to 100KB of source changes.
+
 Example:
 
 ```bash

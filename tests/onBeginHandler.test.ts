@@ -45,4 +45,58 @@ describe("handleOnBeginEvent", () => {
     );
     expect(request?.start_time?.nanos).toBe(123_000_000);
   });
+
+  it("flattens Playwright CI metadata and drops gitDiff", () => {
+    jest.mocked(reportUnary).mockClear();
+    const suite = {
+      title: "",
+      type: "root",
+      titlePath: () => [],
+      suites: [],
+      tests: [],
+      allTests: () => [],
+    } as unknown as Suite;
+    const metadata = {
+      chaos: "on",
+      runTag: undefined,
+      ci: {
+        commitHref: "https://github.com/o/r/commit/abc",
+        commitHash: "abc",
+        prHref: undefined,
+        buildHref: "https://github.com/o/r/actions/runs/1",
+      },
+      gitCommit: {
+        shortHash: "abc",
+        subject: "Fix it",
+        author: { name: "Ada", email: "ada@example.com", time: 1700000000000 },
+      },
+      gitDiff: "diff --git a/secret b/secret",
+    };
+
+    handleOnBeginEvent(
+      { metadata, shard: undefined } as unknown as FullConfig,
+      suite,
+      "run",
+      "run-id",
+      "execution-id",
+      {} as grpc.Client,
+      { grpcAddress: "localhost:50051", grpcEnabled: true, grpcTimeout: 5000 },
+      new Date(),
+    );
+
+    const request = jest.mocked(reportUnary).mock.calls[0]?.[3] as
+      | ReportRunStartEventRequest
+      | undefined;
+    expect(Object.fromEntries(request?.metadata ?? new Map())).toEqual({
+      chaos: "on",
+      "ci.commitHref": "https://github.com/o/r/commit/abc",
+      "ci.commitHash": "abc",
+      "ci.buildHref": "https://github.com/o/r/actions/runs/1",
+      "gitCommit.shortHash": "abc",
+      "gitCommit.subject": "Fix it",
+      "gitCommit.author.name": "Ada",
+      "gitCommit.author.email": "ada@example.com",
+      "gitCommit.author.time": "1700000000000",
+    });
+  });
 });

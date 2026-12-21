@@ -12,6 +12,7 @@ import {
 } from "@stanterprise/protobuf/testsystem/v1/entities";
 import {
   createTimestamp,
+  flattenConfigMetadata,
   formatLocation,
   generateSuiteId,
   getEnvVariables,
@@ -30,13 +31,7 @@ export function handleOnBeginEvent(
   startTime: Date,
   queue?: MessageQueue,
 ) {
-  // Report root suite and all child suites recursively
-  // Convert all metadata values to strings for protobuf compatibility
-  // Use plain object instead of Map - protobuf expects object literals
-  const metadata: Record<string, string> = {};
-  Object.entries(config.metadata || {}).forEach(([key, value]) => {
-    metadata[key] = String(value);
-  });
+  const metadata = flattenConfigMetadata(config.metadata);
 
   const variables = getEnvVariables();
   // Merge environment variables into metadata
