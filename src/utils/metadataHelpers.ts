@@ -140,7 +140,13 @@ export function flattenConfigMetadata(
       }
       seen.add(value);
       for (const [childKey, childValue] of Object.entries(value)) {
-        visit(`${key}.${childKey}`, childValue);
+        const flattenedKey = `${key}.${childKey}`;
+        if (
+          !flattenedKey.startsWith("gitCommit.author.") &&
+          !flattenedKey.startsWith("gitCommit.committer.")
+        ) {
+          visit(flattenedKey, childValue);
+        }
       }
       seen.delete(value);
       return;

@@ -68,7 +68,11 @@ describe("handleOnBeginEvent", () => {
       gitCommit: {
         shortHash: "abc",
         subject: "Fix it",
-        author: { name: "Ada", email: "ada@example.com", time: 1700000000000 },
+        author: {
+          name: "Ada",
+          email: "author@example.com",
+          time: 1700000000000,
+        },
       },
       gitDiff: "diff --git a/secret b/secret",
     };
@@ -94,9 +98,6 @@ describe("handleOnBeginEvent", () => {
       "ci.buildHref": "https://github.com/o/r/actions/runs/1",
       "gitCommit.shortHash": "abc",
       "gitCommit.subject": "Fix it",
-      "gitCommit.author.name": "Ada",
-      "gitCommit.author.email": "ada@example.com",
-      "gitCommit.author.time": "1700000000000",
     });
   });
 });
