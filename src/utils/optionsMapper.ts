@@ -31,7 +31,7 @@ export default function defineOptions(
     providedOptions.grpcMaxInFlight ??
       (process.env.STANTERPRISE_MAX_IN_FLIGHT
         ? Number(process.env.STANTERPRISE_MAX_IN_FLIGHT)
-        : 16),
+        : 64),
   );
   result.debug =
     providedOptions.debug ??

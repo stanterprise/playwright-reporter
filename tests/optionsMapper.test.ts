@@ -17,8 +17,8 @@ describe("defineOptions", () => {
     delete process.env.STANTERPRISE_MAX_IN_FLIGHT;
   });
 
-  it("defaults grpcMaxInFlight to 16 and reads STANTERPRISE_MAX_IN_FLIGHT", () => {
-    expect(defineOptions({}).grpcMaxInFlight).toBe(16);
+  it("defaults grpcMaxInFlight to 64 and reads STANTERPRISE_MAX_IN_FLIGHT", () => {
+    expect(defineOptions({}).grpcMaxInFlight).toBe(64);
     process.env.STANTERPRISE_MAX_IN_FLIGHT = "4";
     expect(defineOptions({}).grpcMaxInFlight).toBe(4);
     expect(defineOptions({ grpcMaxInFlight: 2 }).grpcMaxInFlight).toBe(2);

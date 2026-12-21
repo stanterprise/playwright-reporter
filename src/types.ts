@@ -82,7 +82,7 @@ export interface StanterpriseReporterOptions {
    * Maximum number of gRPC calls in flight at once. Events of the same test
    * stay in order; run start/end are always sent alone. `1` sends every event
    * sequentially. Env: `STANTERPRISE_MAX_IN_FLIGHT`.
-   * @default 16
+   * @default 64
    */
   grpcMaxInFlight?: number;
 
