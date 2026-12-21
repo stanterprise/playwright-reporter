@@ -38,14 +38,15 @@ export default class StanterpriseReporter implements Reporter {
 
   private runStartTime: Date = new Date();
 
-  // Sequential message queue – guarantees ordered delivery to the server
-  private messageQueue = new MessageQueue();
+  // Pipelined message queue – keeps per-test and run start/end ordering
+  private messageQueue: MessageQueue;
   private metadata: Record<string, string> = {};
 
   constructor(
     options: StanterpriseReporterOptions = {} as StanterpriseReporterOptions,
   ) {
     this.options = defineOptions(options);
+    this.messageQueue = new MessageQueue(this.options.grpcMaxInFlight);
 
     if (this.options.verbose) {
       console.log("Stanterprise Reporter: Initialized with options:", {
@@ -115,7 +116,7 @@ export default class StanterpriseReporter implements Reporter {
 
   async onExit(): Promise<void> {
     // Wait for all enqueued messages to be sent before closing the connection.
-    await this.messageQueue.drain();
+    await this.drainQueue();
 
     console.log(
       `Stanterprise Reporter: Test run completed - Run ID: ${this.runId}`,
@@ -127,6 +128,33 @@ export default class StanterpriseReporter implements Reporter {
       console.error(
         "Stanterprise Reporter: Error during gRPC client cleanup in onExit:",
         e,
+      );
+    }
+  }
+
+  private async drainQueue(): Promise<void> {
+    const queue = this.messageQueue;
+    if (queue.size === 0) {
+      return;
+    }
+    const started = Date.now();
+    const settledBefore = queue.settled;
+    let announced = false;
+    const timer = setTimeout(() => {
+      announced = true;
+      console.log(
+        `Stanterprise Reporter: sending ${queue.size} pending event(s)...`,
+      );
+    }, 2000);
+    try {
+      await queue.drain();
+    } finally {
+      clearTimeout(timer);
+    }
+    if (announced) {
+      const seconds = ((Date.now() - started) / 1000).toFixed(1);
+      console.log(
+        `Stanterprise Reporter: finished sending ${queue.settled - settledBefore} event(s) in ${seconds}s`,
       );
     }
   }
